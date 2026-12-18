@@ -136,19 +136,27 @@ export function unpack(s) {
   return out;
 }
 
-export async function fetchOverpass(fetchFn = fetch, { timeoutMs = 60000, log = () => {} } = {}) {
-  const errs = [];
+/* Ask the servers in order and return the first good answer, or with {freshest: true} ask them all and return
+   the most recent data: mirrors can lag months behind (one served July data in December 2026). */
+export async function fetchOverpass(fetchFn = fetch, { timeoutMs = 60000, log = () => {}, freshest = false } = {}) {
+  const errs = [], good = [];
   for (const ep of ENDPOINTS) {
+    // stop early once an answer is less than 3 days old, to go easy on these free servers
+    if (good.length && (!freshest || Date.now() - Math.max(...good.map(g => g.asof)) < 3 * 864e5)) break;
     const ac = new AbortController(), t = setTimeout(() => ac.abort(), timeoutMs);
     try {
       log('asking ' + new URL(ep).host);
       const r = await fetchFn(ep + '?data=' + encodeURIComponent(QUERY), { signal: ac.signal, headers: { 'Accept': 'application/json' } });
       if (!r.ok) { errs.push(new URL(ep).host + ': HTTP ' + r.status); continue; }
       const txt = await r.text(); let d = null; try { d = JSON.parse(txt); } catch (e) {}
-      if (d && Array.isArray(d.elements)) return { data: d, host: new URL(ep).host };
-      errs.push(new URL(ep).host + ': bad reply');
+      if (d && Array.isArray(d.elements)) {
+        const asof = d.osm3s && Date.parse(d.osm3s.timestamp_osm_base) || 0;
+        log('  ' + new URL(ep).host + ' answered, data as of ' + (asof ? new Date(asof).toISOString().slice(0, 10) : 'unknown'));
+        good.push({ data: d, host: new URL(ep).host, asof });
+      } else errs.push(new URL(ep).host + ': bad reply');
     } catch (e) { errs.push(new URL(ep).host + ': ' + (e.name === 'AbortError' ? 'timed out' : 'unreachable')); }
     finally { clearTimeout(t); }
   }
+  if (good.length) return good.sort((a, b) => b.asof - a.asof)[0];
   const err = new Error('All OpenStreetMap servers failed: ' + errs.join('; ')); err.details = errs; throw err;
 }

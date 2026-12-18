@@ -26,7 +26,11 @@ const readJSON = async f => { try { return JSON.parse(await readFile(f, 'utf8'))
 async function buildOSM() {
   const file = path.join(DATA, 'osm.json'), prev = await readJSON(file);
   log('OpenStreetMap: querying…');
-  const { data, host } = await OSM.fetchOverpass(http, { timeoutMs: 180000, log: m => log('  ' + m) });
+  const { data, host } = await OSM.fetchOverpass(http, { timeoutMs: 180000, freshest: true, log: m => log('  ' + m) });
+  const asofNew = data.osm3s && data.osm3s.timestamp_osm_base;
+  // never swap the map for older data than it already has
+  if (prev && prev.asof && asofNew && Date.parse(asofNew) < Date.parse(prev.asof))
+    throw new Error(`freshest server has data as of ${asofNew}, older than the saved ${prev.asof}; keeping the old file`);
   const pieces = OSM.parse(data);
   const count = c => pieces.filter(p => p.c === c).length;
   const counts = Object.fromEntries(['metroosm', 'stnosm', 'irr', 'orr1', 'samosm', 'wardhaosm', 'metro2osm'].map(c => [c, count(c)]));
