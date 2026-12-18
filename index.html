@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Nagpur plan map</title>
+<meta name="description" content="Nagpur on satellite: metro, ring roads, Samruddhi, MIHAN and New Nagpur, with satellite images back to 2014.">
+<meta name="theme-color" content="#00463c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preload" href="data/osm.json" as="fetch" crossorigin>
+<link rel="preconnect" href="https://server.arcgisonline.com" crossorigin>
+<link rel="preconnect" href="https://wayback.maptiles.arcgis.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="vendor/geoman/leaflet-geoman.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<aside id="panel">
+  <button id="toggle" aria-expanded="true">Hide</button>
+  <h1>Nagpur plan map</h1>
+  <p class="sub">Real roads and metro from OpenStreetMap, plans and projects, and satellite images back to 2014.</p>
+
+  <h2>Find a place</h2>
+  <form id="find"><input id="q" type="search" placeholder="Besa, Jamtha, a society name…" autocomplete="off" enterkeyhint="search"></form>
+  <div id="hits"></div>
+
+  <h2>Layers</h2>
+  <div id="layers"></div>
+
+  <h2>Base map</h2>
+  <div class="seg" id="base">
+    <button data-b="sat" class="on">Satellite</button>
+    <button data-b="hyb">Sat + labels</button>
+    <button data-b="osm">Streets</button>
+  </div>
+
+  <h2>Data</h2>
+  <p class="sub" id="ringst">Loading…</p>
+  <p class="sub" id="cachest"></p>
+  <div class="row" style="margin-top:8px">
+    <button id="ringzoom">Zoom to roads</button>
+    <button id="ringload">Fetch live now</button>
+  </div>
+
+  <h2>Pin a plan image on top</h2>
+  <p class="sub">Load a plan as PNG or JPG (screenshot a PDF page). Drag the green corners onto matching junctions, the white square moves it.</p>
+  <label class="f" for="img">Plan image</label>
+  <input type="file" id="img" accept="image/*">
+  <label class="f" for="op">Plan opacity</label>
+  <input type="range" id="op" min="0" max="1" step="0.05" value="0.6">
+  <div class="row" style="margin-top:8px">
+    <button id="lock">Lock corners</button>
+    <button id="unimg">Remove plan</button>
+  </div>
+
+  <h2>Edit and add</h2>
+  <div class="row"><button id="edit">Move shapes</button></div>
+  <label class="f" for="into">New shapes go into</label>
+  <select id="into"></select>
+  <div class="row" style="margin-top:8px">
+    <button data-d="CircleMarker">Pin</button>
+    <button data-d="Line">Line</button>
+    <button data-d="Polygon">Area</button>
+  </div>
+  <div class="row" style="margin-top:14px">
+    <button id="exp">Export</button>
+    <button id="impb">Import</button>
+    <button id="reset">Reset</button>
+  </div>
+  <input type="file" id="imp" accept=".geojson,.json,application/json" hidden>
+
+  <div class="note"><b>What's real:</b> layers under "From OpenStreetMap" follow the actual roads and tracks, refreshed weekly. Layers under "My estimates" are hand-placed. Old satellite images are dated snapshots, not live video. The timeline shows each image's capture date.</div>
+  <p class="sub foot">Map data &copy; OpenStreetMap contributors (ODbL). Imagery &copy; Esri and its providers; Sentinel-2 cloudless by EOX IT Services (contains modified Copernicus Sentinel data).</p>
+</aside>
+
+<main id="stage">
+  <div id="map"></div>
+  <div id="coords">21.03000, 79.00000</div>
+  <div id="toast" hidden></div>
+  <div id="swipe" hidden><div class="bar"></div><div class="knob" id="knob" role="slider" aria-label="Compare divider" tabindex="0">‹ ›</div></div>
+  <div class="chip" id="chipL" hidden></div>
+  <div class="chip" id="chipR" hidden>Latest</div>
+  <section id="dock" aria-label="Imagery timeline">
+    <div class="drow">
+      <div class="seg" id="tsrc">
+        <button data-s="off" class="on">Latest</button>
+        <button data-s="wb">Esri archive</button>
+        <button data-s="s2">Sentinel yearly</button>
+      </div>
+      <div class="tctl" id="tctl" hidden>
+        <button id="tprev" aria-label="Older image">&lsaquo;</button>
+        <button id="tplay">Play</button>
+        <button id="tnext" aria-label="Newer image">&rsaquo;</button>
+      </div>
+      <div class="tinfo"><b id="tdate">Latest imagery</b><span id="tmeta">Pick Esri archive or Sentinel yearly to go back in time</span></div>
+      <button id="tcmp" disabled>Compare</button>
+    </div>
+    <div id="track" role="slider" tabindex="0" aria-label="Imagery date" hidden><div id="rail"><div id="ticks"></div><div id="years"></div><div id="thumb"></div></div></div>
+  </section>
+</main>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="vendor/geoman/leaflet-geoman.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
