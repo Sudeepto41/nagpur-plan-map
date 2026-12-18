@@ -26,7 +26,19 @@ const readJSON = async f => { try { return JSON.parse(await readFile(f, 'utf8'))
 async function buildOSM() {
   const file = path.join(DATA, 'osm.json'), prev = await readJSON(file);
   log('OpenStreetMap: querying…');
-  const { data, host } = await OSM.fetchOverpass(http, { timeoutMs: 180000, freshest: true, log: m => log('  ' + m) });
+  // these free servers are often busy for a minute or two: try up to 4 rounds, and keep going while the best answer is stale
+  let best = null;
+  for (let round = 1; round <= 4; round++) {
+    try {
+      const r = await OSM.fetchOverpass(http, { timeoutMs: 180000, freshest: true, log: m => log('  ' + m) });
+      if (!best || r.asof > best.asof) best = r;
+      if (Date.now() - best.asof < 3 * 864e5) break;
+      log(`  best answer so far is from ${new Date(best.asof).toISOString().slice(0, 10)}; trying again for fresher data`);
+    } catch (e) { log('  round ' + round + ': ' + e.message); }
+    if (round < 4) await new Promise(ok => setTimeout(ok, 75000));
+  }
+  if (!best) throw new Error('No OpenStreetMap server answered in 4 rounds; keeping the old file');
+  const { data, host } = best;
   const asofNew = data.osm3s && data.osm3s.timestamp_osm_base;
   // never swap the map for older data than it already has
   if (prev && prev.asof && asofNew && Date.parse(asofNew) < Date.parse(prev.asof))
