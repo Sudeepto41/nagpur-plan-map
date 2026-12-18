@@ -362,12 +362,11 @@ let relsP = null;
 async function wbHere(first) {
   const c = map.getCenter(), idx = await wbIndex(), want = first && H && H.src === 'wb' ? H.fid : null;
   if (T.src !== 'wb') return;
-  const list = WB.lookup(idx, c.lat, c.lng);
-  if (list && list.length) {
-    const t = WB.tileXY(c.lat, c.lng, idx.z), cell = t.x + ',' + t.y;
-    if (cell === T.cell && !first) { const f = T.frames[T.idx]; if (f) info(f); return; }
-    T.cell = cell; T.scan = null;
-    setFrames(list.map(r => wbFrame(r.n, r.d, r.m)), want); prefetchAll(); return;
+  const hit = WB.lookup(idx, c.lat, c.lng, map.getZoom());
+  if (hit && hit.rels.length) {
+    if (hit.key === T.cell && !first) { const f = T.frames[T.idx]; if (f) info(f); return; }
+    T.cell = hit.key; T.scan = null;
+    setFrames(hit.rels.map(r => wbFrame(r.n, r.d, r.m)), want); prefetchAll(); return;
   }
   T.cell = null;
   if (!first && T.scanAt) { const z = Math.max(12, Math.min(16, Math.round(map.getZoom())));

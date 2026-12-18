@@ -46,13 +46,15 @@ async function buildOSM() {
 async function pool(items, n, fn) {
   let i = 0, done = 0;
   const workers = Array.from({ length: n }, async () => {
-    while (i < items.length) { const k = i++; await fn(items[k], k); if (++done % 25 === 0) log(`  ${done}/${items.length} cells`); }
+    while (i < items.length) { const k = i++; await fn(items[k], k); if (++done % 200 === 0) log(`  ${done}/${items.length}`); }
   });
   await Promise.all(workers);
 }
 
 async function buildWayback() {
-  const file = path.join(DATA, 'wayback.json'), prev = FULL ? null : await readJSON(file);
+  const file = path.join(DATA, 'wayback.json');
+  let prev = FULL ? null : await readJSON(file);
+  if (prev && prev.v !== 2) prev = null;
   log('Esri archive: loading release list…');
   const rels = await WB.loadReleases(http); // newest first
   const newest = rels[0];
@@ -60,28 +62,32 @@ async function buildWayback() {
   if (prev && prev.newest === newest.n && prev.cols === b.cols && prev.rows === b.rows) { log('Esri archive: no new release since last build, index unchanged'); return; }
 
   const prevRel = prev ? prev.rels.map(r => r.n) : [];
-  const cells = [];
-  for (let y = 0; y < b.rows; y++) for (let x = 0; x < b.cols; x++) cells.push({ x: b.x0 + x, y: b.y0 + y, i: y * b.cols + x });
-  const result = new Array(cells.length);
+  const jobs = [];
+  for (const lv of WB.LEVELS) for (let y = 0; y < b.rows; y++) for (let x = 0; x < b.cols; x++) jobs.push({ lv, cx: b.x0 + x, cy: b.y0 + y, i: y * b.cols + x });
+  const result = Object.fromEntries(WB.LEVELS.map(lv => [lv, new Array(b.cols * b.rows)]));
   let calls = 0;
-  log(`Esri archive: ${prev ? 'updating' : 'building'} ${cells.length} cells (${b.cols} x ${b.rows}) against ${rels.length} releases…`);
-  await pool(cells, 6, async c => {
-    const old = prev && prev.cells[c.i] != null ? prev.cells[c.i].split(',').filter(Boolean).map(k => prevRel[+k]) : null;
+  log(`Esri archive: ${prev ? 'updating' : 'building'} ${b.cols * b.rows} cells x ${WB.LEVELS.length} zoom bands against ${rels.length} releases…`);
+  await pool(jobs, 8, async j => {
+    const oldCell = prev && prev.cells[j.lv] ? prev.cells[j.lv][j.i] : null;
+    const old = oldCell ? oldCell.split(',').filter(Boolean).map(k => prevRel[+k]) : null;
     const known = old && old.length ? new Set(old) : null;
-    const r = await WB.distinctReleases(rels, WB.INDEX_Z, c.x, c.y, http, undefined, undefined, known);
+    const t = WB.sampleTile(j.cx, j.cy, j.lv);
+    const r = await WB.distinctReleases(rels, j.lv, t.x, t.y, http, undefined, undefined, known);
     calls += r ? r.calls : 0;
-    result[c.i] = [...new Set([...(r ? r.found : []), ...(old || [])])];
+    result[j.lv][j.i] = [...new Set([...(r ? r.found : []), ...(old || [])])];
   });
-  const filled = result.filter(r => r && r.length).length;
-  log(`  ${calls} lookups, ${filled}/${cells.length} cells have imagery`);
-  if (filled < cells.length * 0.8) throw new Error('Too many empty cells; keeping the old index');
-
-  const used = [...new Set(result.flat())].map(n => rels.find(r => r.n === n)).filter(Boolean).sort((a, b2) => a.date.localeCompare(b2.date));
+  for (const lv of WB.LEVELS) {
+    const filled = result[lv].filter(r => r && r.length).length;
+    log(`  zoom ${lv}: ${filled}/${b.cols * b.rows} cells have imagery`);
+    if (filled < b.cols * b.rows * 0.8) throw new Error('Too many empty cells at zoom ' + lv + '; keeping the old index');
+  }
+  log(`  ${calls} lookups`);
+  const used = [...new Set(WB.LEVELS.flatMap(lv => result[lv].flat()))].map(n => rels.find(r => r.n === n)).filter(Boolean).sort((p, q) => p.date.localeCompare(q.date));
   const pos = new Map(used.map((r, k) => [r.n, k]));
   const index = {
-    v: 1, built: new Date().toISOString(), newest: newest.n, z: WB.INDEX_Z, x0: b.x0, y0: b.y0, cols: b.cols, rows: b.rows,
+    v: 2, built: new Date().toISOString(), newest: newest.n, z: WB.INDEX_Z, x0: b.x0, y0: b.y0, cols: b.cols, rows: b.rows, levels: WB.LEVELS,
     rels: used.map(r => ({ n: r.n, d: r.date, m: r.meta })),
-    cells: result.map(list => (list || []).map(n => pos.get(n)).filter(k => k != null).sort((p, q) => p - q).join(','))
+    cells: Object.fromEntries(WB.LEVELS.map(lv => [lv, result[lv].map(list => (list || []).map(n => pos.get(n)).filter(k => k != null).sort((p, q) => p - q).join(','))]))
   };
   await writeFile(file, JSON.stringify(index));
   log(`Esri archive: wrote data/wayback.json (${(JSON.stringify(index).length / 1024).toFixed(0)} KB, ${used.length} distinct dates)`);
